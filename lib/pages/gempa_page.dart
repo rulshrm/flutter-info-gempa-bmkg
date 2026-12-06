@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../models/gempa_model.dart';
 import '../providers/gempa_provider.dart';
@@ -31,6 +32,36 @@ class _GempaPageState extends State<GempaPage> {
     if (mag >= 6.0) return Colors.red.shade700;
     if (mag >= 5.0) return Colors.orange.shade800;
     return Colors.teal.shade700;
+  }
+
+  String _formatLastUpdated(DateTime? time) {
+    if (time == null) return '';
+    final hour = time.hour.toString().padLeft(2, '0');
+    final minute = time.minute.toString().padLeft(2, '0');
+    return 'Diperbarui $hour:$minute';
+  }
+
+  void _copyGempaInfo(BuildContext context, GempaModel gempa) {
+    final buffer = StringBuffer()
+      ..writeln('Info Gempa Bumi BMKG')
+      ..writeln('Waktu: ${gempa.tanggal}, ${gempa.jam}')
+      ..writeln('Magnitudo: ${gempa.magnitude} SR | Kedalaman: ${gempa.kedalaman}')
+      ..writeln('Lokasi: ${gempa.wilayah} (${gempa.lintang}, ${gempa.bujur})');
+
+    if (gempa.potensi != '-') {
+      buffer.writeln('Potensi: ${gempa.potensi}');
+    }
+    if (gempa.dirasakan != '-') {
+      buffer.writeln('Dirasakan: ${gempa.dirasakan}');
+    }
+
+    Clipboard.setData(ClipboardData(text: buffer.toString().trim()));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Informasi gempa berhasil disalin ke clipboard'),
+        duration: Duration(seconds: 2),
+      ),
+    );
   }
 
   @override
@@ -106,8 +137,10 @@ class _GempaPageState extends State<GempaPage> {
                     _buildLatestGempaCard(context, provider.autoGempa!),
                   const SizedBox(height: 20),
                   _buildFilterAndSearch(provider),
-                  const SizedBox(height: 12),
-                  _buildGempaList(context, provider.activeGempaList),
+                  const SizedBox(height: 10),
+                  _buildStatusHeader(provider),
+                  const SizedBox(height: 8),
+                  _buildGempaList(context, provider),
                 ],
               ),
             ),
@@ -229,7 +262,7 @@ class _GempaPageState extends State<GempaPage> {
             const SizedBox(height: 10),
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton.icon(
+              child: FilledButton.tonalIcon(
                 onPressed: () => _showDetailSheet(context, gempa),
                 icon: const Icon(Icons.map_outlined, size: 18),
                 label: const Text('Lihat Peta Guncangan & Detail'),
@@ -243,8 +276,9 @@ class _GempaPageState extends State<GempaPage> {
 
   Widget _buildFilterAndSearch(GempaProvider provider) {
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Dibuat selebar layar agar sejajar dengan kartu dan kotak pencarian
         SegmentedButton<int>(
           segments: const [
             ButtonSegment(
@@ -286,7 +320,32 @@ class _GempaPageState extends State<GempaPage> {
     );
   }
 
-  Widget _buildGempaList(BuildContext context, List<GempaModel> list) {
+  Widget _buildStatusHeader(GempaProvider provider) {
+    final count = provider.activeGempaList.length;
+    final syncText = _formatLastUpdated(provider.lastUpdated);
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          'Menampilkan $count kejadian gempa',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: Colors.grey.shade700,
+          ),
+        ),
+        if (syncText.isNotEmpty)
+          Text(
+            syncText,
+            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildGempaList(BuildContext context, GempaProvider provider) {
+    final list = provider.activeGempaList;
     if (list.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 32),
@@ -301,6 +360,9 @@ class _GempaPageState extends State<GempaPage> {
       itemBuilder: (context, index) {
         final item = list[index];
         final magColor = _getMagnitudeColor(item.magnitudeValue);
+        final extraInfo = provider.selectedTabIndex == 1 && item.dirasakan != '-'
+            ? 'Dirasakan: ${item.dirasakan}'
+            : (item.potensi != '-' ? item.potensi : null);
 
         return Card(
           margin: const EdgeInsets.only(bottom: 10),
@@ -332,9 +394,27 @@ class _GempaPageState extends State<GempaPage> {
             ),
             subtitle: Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                '${item.tanggal} ${item.jam} • Kedalaman ${item.kedalaman}',
-                style: const TextStyle(fontSize: 11),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${item.tanggal} ${item.jam} • Kedalaman ${item.kedalaman}',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                  if (extraInfo != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      extraInfo,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
             trailing: const Icon(Icons.chevron_right),
@@ -353,11 +433,11 @@ class _GempaPageState extends State<GempaPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      builder: (context) {
+      builder: (sheetContext) {
         return DraggableScrollableSheet(
           expand: false,
           initialChildSize: 0.65,
-          maxChildSize: 0.9,
+          maxChildSize: 0.92,
           builder: (context, scrollController) {
             return SingleChildScrollView(
               controller: scrollController,
@@ -365,11 +445,26 @@ class _GempaPageState extends State<GempaPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Detail Informasi Gempa',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Detail Informasi Gempa',
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleLarge
+                              ?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: () {
+                          Navigator.pop(sheetContext);
+                          _copyGempaInfo(this.context, gempa);
+                        },
+                        icon: const Icon(Icons.copy, size: 16),
+                        label: const Text('Salin Info'),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   _detailRow('Waktu Kejadian', '${gempa.tanggal}, ${gempa.jam}'),
@@ -381,32 +476,86 @@ class _GempaPageState extends State<GempaPage> {
                     _detailRow('Potensi', gempa.potensi),
                   if (gempa.dirasakan != '-')
                     _detailRow('Wilayah Dirasakan', gempa.dirasakan),
+                  const SizedBox(height: 16),
                   if (gempa.shakemapUrl.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    const Text(
-                      'Peta Guncangan (Shakemap BMKG)',
-                      style: TextStyle(fontWeight: FontWeight.bold),
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Peta Guncangan (Shakemap BMKG)',
+                          style: TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          'Cubik/scroll untuk zoom',
+                          style: TextStyle(fontSize: 11, color: Colors.grey),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(12),
-                      child: Image.network(
-                        gempa.shakemapUrl,
-                        width: double.infinity,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => const Padding(
-                          padding: EdgeInsets.all(16),
-                          child: Text('Gambar shakemap tidak tersedia.'),
+                      child: InteractiveViewer(
+                        minScale: 1.0,
+                        maxScale: 4.0,
+                        child: Image.network(
+                          gempa.shakemapUrl,
+                          width: double.infinity,
+                          fit: BoxFit.contain,
+                          loadingBuilder: (context, child, loadingProgress) {
+                            if (loadingProgress == null) return child;
+                            return const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 40),
+                              child: Center(child: CircularProgressIndicator()),
+                            );
+                          },
+                          errorBuilder: (_, __, ___) => const Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Text('Gambar shakemap tidak tersedia.'),
+                          ),
                         ),
                       ),
                     ),
-                  ],
+                  ] else
+                    _buildMmiGuideCard(context),
                 ],
               ),
             );
           },
         );
       },
+    );
+  }
+
+  Widget _buildMmiGuideCard(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.info_outline, size: 18),
+              SizedBox(width: 8),
+              Text(
+                'Panduan Skala Intensitas (MMI)',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              ),
+            ],
+          ),
+          SizedBox(height: 8),
+          Text(
+            '• I - II MMI: Getaran dirasakan oleh beberapa orang, benda ringan bergoyang.\n'
+            '• III - IV MMI: Getaran terasa nyata di dalam rumah seakan truk berlalu.\n'
+            '• V - VI MMI: Getaran dirasakan semua penduduk, berpotensi kerusakan ringan.',
+            style: TextStyle(fontSize: 12, height: 1.5),
+          ),
+        ],
+      ),
     );
   }
 

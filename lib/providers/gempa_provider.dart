@@ -13,12 +13,14 @@ class GempaProvider with ChangeNotifier {
   String? _errorMessage;
   int _selectedTabIndex = 0; // 0: M >= 5.0, 1: Dirasakan
   String _searchQuery = '';
+  DateTime? _lastUpdated;
 
   GempaModel? get autoGempa => _autoGempa;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   int get selectedTabIndex => _selectedTabIndex;
   String get searchQuery => _searchQuery;
+  DateTime? get lastUpdated => _lastUpdated;
 
   List<GempaModel> get activeGempaList {
     final source = _selectedTabIndex == 0 ? _gempaTerkini : _gempaDirasakan;
@@ -45,6 +47,7 @@ class GempaProvider with ChangeNotifier {
       _autoGempa = results[0] as GempaModel;
       _gempaTerkini = results[1] as List<GempaModel>;
       _gempaDirasakan = results[2] as List<GempaModel>;
+      _lastUpdated = DateTime.now();
     } catch (e) {
       _errorMessage = e.toString().replaceFirst('Exception: ', '');
     } finally {
